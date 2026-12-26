@@ -102,7 +102,7 @@
   <div id="view"><video id="video" playsinline muted autoplay></video></div>
   <div id="scanBar">
     <p id="scanMsg" role="status"></p>
-    <button id="doneBtn" type="button">완료</button>
+    <button id="doneBtn" type="button">닫기</button>
   </div>
 </div>
 
@@ -2581,7 +2581,7 @@ async function openScan() {
 }
 async function scanLoop(id) {
   const video = $("video");
-  let before = "", done = "";
+  let before = "";
   while (id === scanId) {
     // 화면의 네모 안쪽만 잘라서 읽기 (옆 바코드를 잘못 읽지 않게)
     const vw = video.videoWidth, vh = video.videoHeight, box = $("view");
@@ -2603,21 +2603,27 @@ async function scanLoop(id) {
         before = "";
       } else if (texts.length === 1) {
         // 두 번 연속 같은 값이 나올 때만 입력 (잘못 읽기 방지)
-        if (texts[0] === before && texts[0] !== done) { done = before; addScan(done); }
+        if (texts[0] === before) { await finishScan(texts[0], id); return; }
         before = texts[0];
       } else before = "";
     }
     await wait(120);
   }
 }
-function addScan(text) {
+async function finishScan(text, id) {
   const lines = getLines();
   const already = lines.includes(text);
+  const notice = (already ? "이미 입력한 값: " : "입력됨: ") + text;
   if (!already) { input.value = [...lines, text].join("\n"); draw(); }
-  $("scanMsg").textContent = (already ? "이미 입력한 값: " : "입력됨: ") + text;
+  $("scanMsg").textContent = notice;
   $("view").className = "hit";
-  setTimeout(() => { $("view").className = ""; }, 500);
   if (navigator.vibrate) navigator.vibrate(80);
+  await wait(500);               // 인식된 걸 볼 수 있게 잠깐 보여주기
+  if (id !== scanId) return;     // 그 사이 직접 닫았으면 그만
+  closeScan();                   // 카메라 끄고 메인 화면으로
+  msg.textContent = notice;
+  const card = [...result.children].find(c => c.textContent.startsWith(text));
+  if (card) card.scrollIntoView({ block: "center" });   // 방금 찍은 바코드 보여주기
 }
 function closeScan() {
   scanId++;
@@ -2625,7 +2631,8 @@ function closeScan() {
   stream = null;
   $("video").srcObject = null;
   $("scan").className = "";
-  $("scanBtn").focus();
+  $("view").className = "";
+  $("scanBtn").focus({ preventScroll: true });
 }
 $("scanBtn").onclick = openScan;
 $("doneBtn").onclick = closeScan;
