@@ -36,6 +36,8 @@
   #scanBar { padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); background: #17212b; text-align: center; }
   #scanMsg { min-height: 52px; margin: 0 0 10px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
   #doneBtn { width: 100%; max-width: 420px; min-height: 54px; font-size: 18px; font-weight: 700; }
+  #upperBtn { width: 100%; margin-top: 8px; background: #fff; border: 1px solid #a9b4bf; }
+  #upperBtn[aria-pressed="true"] { background: #e4eefb; border-color: #17406d; font-weight: 700; }
   .hint { font-size: 14px; color: #52606d; margin: 6px 0 0; }
   #favs { display: flex; flex-wrap: wrap; gap: 8px; }
   .fav { display: flex; max-width: 100%; }
@@ -75,6 +77,7 @@
   <button id="scanBtn" type="button">카메라로 스캔</button>
   <textarea id="input" aria-label="바코드로 만들 값" placeholder="값을 입력하세요 (한 줄에 하나씩)"
     autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+  <button id="upperBtn" type="button"></button>
   <div class="row">
     <button id="saveBtn" type="button">자주 쓰는 값에 저장</button>
     <button id="clearBtn" type="button">지우기</button>
@@ -2452,8 +2455,25 @@ function makeCode(text) {
 }
 
 // ===== 4. 입력한 줄마다 바코드 카드 만들기 =====
+let upper = load("upper", true) !== false;   // 대문자 자동 변환 (기본값: 켜짐)
+const scanned = new Set();                    // 카메라로 찍은 값은 라벨 그대로 두기
+function fixCase(text) {
+  if (!upper || scanned.has(text.trim())) return text;
+  return text.replace(/[a-z]/g, ch => ch.toUpperCase());
+}
 function getLines() {
-  return input.value.split("\n").map(s => s.trim()).filter(Boolean);
+  return input.value.split("\n").map(s => fixCase(s).trim()).filter(Boolean);
+}
+function fixInput() {   // 입력칸에 보이는 글자도 대문자로 (커서 위치 유지)
+  const next = input.value.split("\n").map(fixCase).join("\n");
+  if (next === input.value) return;
+  const start = input.selectionStart, end = input.selectionEnd;
+  input.value = next;
+  input.setSelectionRange(start, end);
+}
+function drawUpper() {
+  $("upperBtn").setAttribute("aria-pressed", upper);
+  $("upperBtn").textContent = "대문자 자동 변환: " + (upper ? "켜짐" : "꺼짐");
 }
 function draw() {
   $("barBtn").setAttribute("aria-pressed", mode === "bar");
@@ -2611,6 +2631,7 @@ async function scanLoop(id) {
   }
 }
 async function finishScan(text, id) {
+  scanned.add(text);
   const lines = getLines();
   const already = lines.includes(text);
   const notice = (already ? "이미 입력한 값: " : "입력됨: ") + text;
@@ -2666,7 +2687,11 @@ $("prevBtn").onclick = () => moveBig(-1);
 $("nextBtn").onclick = () => moveBig(1);
 $("closeBtn").onclick = closeBig;
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if ($("scan").className) closeScan(); else closeBig(); } });
-input.addEventListener("input", draw);
+$("upperBtn").onclick = () => { upper = !upper; save("upper", upper); drawUpper(); fixInput(); draw(); };
+// 글자를 조합하는 중(한글 등)에는 입력칸을 건드리지 않고, 끝난 뒤에 바꾸기
+input.addEventListener("input", e => { if (!e.isComposing) fixInput(); draw(); });
+input.addEventListener("compositionend", () => { fixInput(); draw(); });
+drawUpper();
 drawFavs();
 draw();
 </script>
